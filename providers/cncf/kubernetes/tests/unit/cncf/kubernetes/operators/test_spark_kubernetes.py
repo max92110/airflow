@@ -35,6 +35,7 @@ from kubernetes.client import CoreV1Api, models as k8s
 from airflow import DAG
 from airflow.exceptions import AirflowProviderDeprecationWarning
 from airflow.models import Connection, DagRun, TaskInstance
+from airflow.providers.cncf.kubernetes.operators.custom_object_launcher import CustomObjectLauncher
 from airflow.providers.cncf.kubernetes.operators.spark_kubernetes import SparkKubernetesOperator
 from airflow.providers.cncf.kubernetes.pod_generator import MAX_LABEL_LEN
 from airflow.providers.cncf.kubernetes.triggers.pod import KubernetesPodTrigger
@@ -1589,6 +1590,15 @@ class TestSparkKubernetesLifecycle:
         op.on_kill()
 
         mock_launcher_cls.return_value.delete_spark_job.assert_not_called()
+
+    def test_pod_deletion_preserves_driver_in_application_name(self):
+        op = SparkKubernetesOperator(task_id="spark")
+        op.launcher = mock.Mock(spec=CustomObjectLauncher)
+        pod = k8s.V1Pod(metadata=k8s.V1ObjectMeta(name="etl-driver-daily-driver"))
+
+        op.process_pod_deletion(pod)
+
+        op.launcher.delete_spark_job.assert_called_once_with("etl-driver-daily")
 
     @mock.patch(
         "airflow.providers.cncf.kubernetes.operators.spark_kubernetes.CustomObjectLauncher", autospec=True

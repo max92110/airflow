@@ -315,7 +315,7 @@ class SparkKubernetesOperator(KubernetesPodOperator):
     def process_pod_deletion(self, pod, *, reraise=True):
         if pod is not None:
             if self.delete_on_termination:
-                pod_name = pod.metadata.name.replace("-driver", "")
+                pod_name = pod.metadata.name.removesuffix("-driver")
                 self.log.info("Deleting spark job: %s", pod_name)
                 self.launcher.delete_spark_job(pod_name)
             else:
