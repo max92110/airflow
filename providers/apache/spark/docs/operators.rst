@@ -286,6 +286,8 @@ Python Kubernetes client rather than holding ``spark-submit`` open for the full 
 same flag is what lets the operator find the driver again after a crash, so it is also the
 prerequisite for durable execution on Kubernetes: the driver pod name is persisted to task state
 before polling begins, and a retry reconnects to that pod instead of submitting a fresh one.
+Airflow recognizes driver pod names ending in ``-driver`` in both the ``pod name`` and
+``submission ID`` log formats, including names such as ``etl-driver`` and ``my.team.job-driver``.
 
 .. code-block:: python
 

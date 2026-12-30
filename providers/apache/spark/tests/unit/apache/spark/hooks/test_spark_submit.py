@@ -979,6 +979,8 @@ class TestSparkSubmitHook:
         [
             "spark-pi-edf2ace37be7353a958b38733a12f8e6-driver",
             "spark-pi-driver-edf2ace37be7353a958b38733a12f8e6-driver",
+            "etl-driver",
+            "my.team.job-driver",
         ],
     )
     def test_process_spark_submit_log_k8s(self, pod_name):

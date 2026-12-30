@@ -928,7 +928,7 @@ class SparkSubmitHook(BaseHook, LoggingMixin):
             elif self._is_kubernetes:
                 # Two log formats exist across Spark versions:
                 # "pod name: <name>-driver" and "submission ID <namespace>:<name>-driver"
-                match_driver_pod = re.search(r"\s*pod name: ((.+?)-([a-z0-9]+)-driver$)", line)
+                match_driver_pod = re.search(r"\bpod name: ([a-z0-9][a-z0-9.-]*-driver)$", line)
                 if match_driver_pod:
                     self._kubernetes_driver_pod_name = match_driver_pod.group(1)
                     self.log.info("Identified spark driver pod: %s", self._kubernetes_driver_pod_name)
