@@ -29,6 +29,7 @@ import { Wrapper } from "src/utils/Wrapper";
 
 import { GanttTimeline } from "./GanttTimeline";
 import type { GanttDataItem } from "./utils";
+import * as ganttUtils from "./utils";
 
 // Mock the virtualizer so all items render regardless of scroll-container dimensions
 // (happy-dom does not perform layout, so getScrollElement always has height 0).
@@ -86,6 +87,26 @@ const makeScrollRef = (): RefObject<HTMLDivElement | null> => {
   return ref;
 };
 
+const mockBodyResize = () => {
+  let resize: ResizeObserverCallback;
+
+  vi.stubGlobal(
+    "ResizeObserver",
+    class extends ResizeObserver {
+      public constructor(callback: ResizeObserverCallback) {
+        super(callback);
+        resize = callback;
+      }
+    },
+  );
+
+  return (width: number) => {
+    act(() => {
+      resize([{ contentRect: { width } } as ResizeObserverEntry], {} as ResizeObserver);
+    });
+  };
+};
+
 const defaultProps = {
   dagId: "test_dag",
   flatNodes: [BASE_NODE],
@@ -123,6 +144,26 @@ const PASS_MEMBERS = ["refine.improve", "refine.evaluate"];
 describe("GanttTimeline segment bars", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("reuses task and try lookups when only the viewport changes", () => {
+    const summaries = vi.spyOn(ganttUtils, "gridSummariesToTaskIdMap");
+    const tries = vi.spyOn(ganttUtils, "buildMaxTryByKey");
+    const resize = mockBodyResize();
+    const props = { ...defaultProps, scrollContainerRef: makeScrollRef() };
+    const { rerender } = render(<GanttTimeline {...props} />, { wrapper: TestWrapper });
+
+    summaries.mockClear();
+    tries.mockClear();
+    resize(1000);
+    expect(summaries).not.toHaveBeenCalled();
+    expect(tries).not.toHaveBeenCalled();
+
+    rerender(
+      <GanttTimeline {...props} gridSummaries={[]} rowSegments={[[buildSegment("ti", MIN_MS, MAX_MS)]]} />,
+    );
+    expect(summaries).toHaveBeenCalled();
+    expect(tries).toHaveBeenCalled();
   });
 
   it.each([1, 3])("shows loop iteration %s in the hovered bar's tooltip", async (iteration) => {
@@ -368,25 +409,7 @@ describe("GanttTimeline segment bars", () => {
     // A 2-second bar → (2 000 / 600 000) * 1 000 ≈ 3.33 px  <  5 px threshold → hidden
     // A 5-minute execution bar → (300 000 / 600 000) * 1 000 = 500 px → visible
 
-    let observerCallback: ResizeObserverCallback | undefined;
-
-    vi.stubGlobal(
-      "ResizeObserver",
-      class MockResizeObserver {
-        public constructor(callback: ResizeObserverCallback) {
-          observerCallback = callback;
-        }
-        public disconnect() {
-          /* empty */
-        }
-        public observe() {
-          /* empty */
-        }
-        public unobserve() {
-          /* empty */
-        }
-      },
-    );
+    const resize = mockBodyResize();
 
     const scheduledSegment: GanttDataItem = {
       queued_when: new Date(MIN_MS + 2000).toISOString(),
@@ -426,9 +449,7 @@ describe("GanttTimeline segment bars", () => {
     );
 
     // Fire the ResizeObserver callback to set bodyWidthPx = 1000, enabling the filter.
-    act(() => {
-      observerCallback?.([{ contentRect: { width: 1000 } } as ResizeObserverEntry], {} as ResizeObserver);
-    });
+    resize(1000);
 
     // Only the execution bar should be rendered; scheduled and queued are too narrow.
     expect(screen.getAllByRole("link")).toHaveLength(1);

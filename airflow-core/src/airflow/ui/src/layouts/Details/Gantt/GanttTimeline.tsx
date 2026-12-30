@@ -111,18 +111,24 @@ const toTooltipSummary = (
   };
 };
 
-export const GanttTimeline = ({
+type ViewportProps = {
+  readonly maxTryByKey: ReturnType<typeof buildMaxTryByKey>;
+  readonly summaryByTaskId: ReturnType<typeof gridSummariesToTaskIdMap>;
+} & Omit<Props, "gridSummaries">;
+
+const GanttViewport = ({
   dagId,
   flatNodes,
-  gridSummaries,
   maxMs,
+  maxTryByKey,
   minMs,
   onSegmentClick,
   rowSegments,
   runId,
   scrollContainerRef,
+  summaryByTaskId,
   virtualizerScrollPaddingStart,
-}: Props) => {
+}: ViewportProps) => {
   const { locale } = useDurationFormat();
   const location = useLocation();
   const { groupId: selectedGroupId, mapIndex: selectedMapIndex, taskId: selectedTaskId } = useParams();
@@ -162,8 +168,6 @@ export const GanttTimeline = ({
     };
   }, []);
 
-  const summaryByTaskId = gridSummariesToTaskIdMap(gridSummaries);
-  const maxTryByKey = buildMaxTryByKey(rowSegments.flat());
   const spanMs = Math.max(1, maxMs - minMs);
 
   // Derive tick count from available width so labels never overlap.
@@ -476,3 +480,12 @@ export const GanttTimeline = ({
     </Box>
   );
 };
+
+// Scroll and resize events update the viewport without changing the full set of tasks or tries.
+export const GanttTimeline = ({ gridSummaries, ...props }: Props) => (
+  <GanttViewport
+    {...props}
+    maxTryByKey={buildMaxTryByKey(props.rowSegments.flat())}
+    summaryByTaskId={gridSummariesToTaskIdMap(gridSummaries)}
+  />
+);
