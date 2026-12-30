@@ -427,6 +427,40 @@ describe("useGridTiSummariesStream", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
+  it("lets a slow stream deliver its last column before polling again", async () => {
+    (useAutoRefresh as Mock).mockReturnValue(3000);
+    const stream = new TransformStream<Uint8Array>();
+    const writer = stream.writable.getWriter();
+
+    mockFetch.mockResolvedValueOnce({ body: stream.readable, ok: true });
+
+    const { result } = renderHook(
+      () =>
+        useGridTiSummariesStream({
+          dagId: "dag_1",
+          runIds: ["run_1", "run_2"],
+          states: ["running", "success"],
+        }),
+      { wrapper: createWrapper(new QueryClient()) },
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await writer.write(new TextEncoder().encode('{"run_id":"run_2","task_instances":[]}\n'));
+      await writer.close();
+    });
+    expect(result.current.summariesByRunId.has("run_2")).toBe(true);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
   it("does not re-stream on an interval when auto-refresh is turned off", async () => {
     // `[api] auto_refresh_interval = 0` turns auto-refresh off, and useAutoRefresh then returns 0.
     (useAutoRefresh as Mock).mockReturnValue(0);

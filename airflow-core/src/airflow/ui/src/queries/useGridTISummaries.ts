@@ -66,6 +66,7 @@ export const useGridTiSummariesStream = ({
   const queryClient = useQueryClient();
   const [summariesByRunId, setSummariesByRunId] = useState<Map<string, GridTISummaries>>(new Map());
   const [refreshTick, setRefreshTick] = useState(0);
+  const streaming = useRef(false);
 
   const baseRefetchInterval = useAutoRefresh({ dagId });
   const hasActiveRuns = states?.some((state) => state !== undefined && isStatePending(state)) ?? false;
@@ -150,10 +151,16 @@ export const useGridTiSummariesStream = ({
       }
     };
 
-    void fetchStream();
+    streaming.current = true;
+    void fetchStream().finally(() => {
+      if (!abortController.signal.aborted) {
+        streaming.current = false;
+      }
+    });
 
     return () => {
       abortController.abort();
+      streaming.current = false;
       if (reader) {
         reader.cancel().catch(() => {
           // Ignore cancellation errors
@@ -175,8 +182,8 @@ export const useGridTiSummariesStream = ({
     // reopen it — a redundant connection plus an AbortError on every grid mount — so let the interval be
     // the only re-stream trigger.
     const timer = setInterval(() => {
-      // Skip re-streams while the tab is hidden, matching React Query's refetchIntervalInBackground: false.
-      if (focusManager.isFocused()) {
+      // Restarting a slow stream on every tick can starve the last columns indefinitely.
+      if (!streaming.current && focusManager.isFocused()) {
         setRefreshTick((tick) => tick + 1);
       }
     }, baseRefetchInterval);
